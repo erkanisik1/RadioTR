@@ -1,22 +1,21 @@
-<p dir="auto" align="center">
-  <img src="radio.jpg" alt="RadioTR Logo" style="max-width: 100%;margin: 0 auto">
-</p>
-
-
 # RadioTR Player
 
 RadioTR Player, internet radyolarını dinleyebileceğiniz, istasyon ekleyip düzenleyebileceğiniz ve ses seviyesini görsel olarak takip edebileceğiniz modern bir masaüstü uygulamasıdır.
+
+![RadioTR Logo](radio.jpg)
 
 ## Özellikler
 
 - Radyo istasyonu ekleme, düzenleme ve silme
 - SQLite veritabanında istasyon saklama
 - VLC tabanlı radyo yayını oynatma
-- VU metre (ses seviyesi göstergesi)
+- **VU metre (ses seviyesi göstergesi)** - PyAudio gerekmez, VLC'den seviye alınır
 - Modern ve sade PyQt6 arayüzü
 - Favori istasyonlarınızı hızlıca seçme ve oynatma
 - Oynat/Durdur için tek buton ve ikon desteği
 - Kanal listesinde fareyle üzerine gelince bilgi gösteren tooltip
+- **Sistem tepsisi (tray) menüsü** - Radyo listesi ile
+- **Otomatik ses cihazı seçimi** - İlk başlatmada otomatik tespit
 
 ## Kurulum
 
@@ -27,15 +26,15 @@ RadioTR Player, internet radyolarını dinleyebileceğiniz, istasyon ekleyip dü
 - Gerekli Python paketleri:  
   - PyQt6  
   - python-vlc  
-  - pyaudio  
   - numpy  
+
+**PyAudio gerekmez** - VU metre VLC'den seviye alır.
 
 ### Bağımlılıkların kurulumu
 
 Önce sistem paketlerini yükleyin (Linux için):
 ```bash
-portaudio
-vlc
+sudo apt install portaudio19-dev vlc
 ```
 
 Sonra Python paketlerini yükleyin:
@@ -44,10 +43,17 @@ Sonra Python paketlerini yükleyin:
 pip install -r requirements.txt
 ```
 
-### İkonlar
+### Uygulamayı Çalıştır
 
-`icons/play-green.png` ve `icons/stop-green.png` dosyalarını `icons/` klasörüne ekleyin.  
-Kendi ikonlarınızı kullanabilirsiniz.
+```bash
+./player-v3.py
+```
+
+veya sistemine kurarak:
+```bash
+pip install .
+radiotr
+```
 
 ## Kullanım
 
@@ -58,12 +64,16 @@ Kendi ikonlarınızı kullanabilirsiniz.
 - Yeni istasyon eklemek için "Yeni İstasyon Ekle" butonunu kullanın.
 - Listeden bir istasyon seçip oynatmak için oynat/durdur butonunu kullanın.
 - İstasyon üzerinde sağ tıklayarak düzenleyebilir veya silebilirsiniz.
+- **Sistem tepsisine sağ tıklayarak radyo listesine erişin** - Çalan radyoya tıklayarak oynatabilirsiniz.
 - VU metre ile ses seviyesini görsel olarak takip edebilirsiniz.
 
 ## Veritabanı
 
-İstasyonlar `playlist.db` dosyasında saklanır.  
-Veritabanı otomatik olarak oluşturulur.
+İstasyonlar `playlist.db` dosyasında saklanır. Veritabanı otomatik olarak oluşturulur.
+
+## Otomatik Cihaz Seçimi
+
+Uygulama ilk çalıştırmada sistemdeki ses çıkış cihazlarını tarayarak en uygununu otomatik olarak belirler ve `playlist.db` içinde kaydeder. Daha sonra değiştirmek isterseniz tray menüsünden "Ses Cihazı Seç" seçeneğini kullanın.
 
 ## Katkı ve Lisans
 

@@ -8,7 +8,6 @@ import sys
 import sqlite3
 import vlc
 import os
-import random
 import pyaudio
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
@@ -95,25 +94,15 @@ class RadyoPlayer(QMainWindow):
         self.init_ui()
         self.load_stations()
         
-        # --- YENİ ve BASİT GÖRSELLEŞTİRİCİ TİMER'I ---
-        self.vu_timer = QTimer(self)
-        self.vu_timer.timeout.connect(self.update_visualizer)
-        self.vu_timer.start(75) # 75 milisaniyede bir, daha yumuşak bir ritim için
-
          # --- TRAY İKONU EKLE ---
         self.tray_icon = QSystemTrayIcon(QIcon("icons/radio-icon.png"), self)
-        tray_menu = QMenu()
-        show_action = QAction("Göster", self)
-        quit_action = QAction("Çıkış", self)
-        tray_menu.addAction(show_action)
-        tray_menu.addAction(quit_action)
-        self.tray_icon.setContextMenu(tray_menu)
-
-        show_action.triggered.connect(self.showNormal)
-        quit_action.triggered.connect(QApplication.quit)
-
+        self.tray_menu = QMenu(self)
+        self.tray_icon.setContextMenu(self.tray_menu)
         self.tray_icon.setToolTip("RadioTR - İnternet Radyo Oynatıcısı")
         self.tray_icon.show()
+
+        # İlk tray menüsünü oluştur (radyo listesiyle birlikte)
+        self.update_tray_menu()
 
         # Çift tık ile pencereyi geri getirme
         self.tray_icon.activated.connect(self.on_tray_activated)
@@ -151,34 +140,64 @@ class RadyoPlayer(QMainWindow):
                 self.player.release()
             super().closeEvent(event)
 
-    def update_visualizer(self):
-        """Müzik çalarken VU metreye ritmik bir hareket verir."""
-        if self.player.is_playing():
-            # Ses ayarını temel seviye olarak al
-            base_level = self.player.audio_get_volume() / 150.0
-            
-            # Bu temel seviyenin etrafında rastgele bir "zıplama" yarat
-            # 0.7 ile 1.1 arasında bir çarpanla
-            flicker = 0.7 + random.random() * 0.7
-            level = base_level * flicker
-            
-            # Seviyenin 1.0'ı geçmediğinden emin ol
-            level = min(level, 1.0)
-            
-            # Stereo efekti için sağ kanalı biraz farklı yap
-            self.vumetre.update_levels(level, level * 1.0)
-        else:
-            # Müzik çalmıyorsa, VU metreyi sıfırla
-            self.vumetre.update_levels(0, 0)
-
     def veritabani_kontrol_et(self):
         if not os.path.exists('playlist.db'):
             try:
                 from veritabani_olustur import veritabani_olustur
                 veritabani_olustur()
+                # Otomatik cihaz seçimi disabled - sonra tray menüsünden yapılır
+                # self.auto_select_output_device()
             except Exception as e:
                 QMessageBox.critical(self, "Veritabanı Hatası", f"Veritabanı oluşturulamadı: {e}")
                 sys.exit()
+
+    def auto_select_output_device(self):
+        """Sistemdeavailable çıkış cihazlarını tarayıp, kaydedilmişse onu,
+        yoksa varsayılanı seçip ayarlar tablosunda kalıcı olarak kaydeder."""
+        # Önce kaydedilmişse onu kullan
+        saved = get_saved_output_device()
+        if saved is not None:
+            # Kaydedilmiş cihaz hala sistemde varsa onu kullan
+            p = pyaudio.PyAudio()
+            try:
+                info = p.get_device_info_by_index(saved)
+                if info.get("maxOutputChannels", 0) > 0:
+                    save_output_device(saved)
+                    p.terminate()
+                    return
+            except Exception:
+                pass
+            p.terminate()
+
+        # Kaydedilmişse yoksa veya geçersizse taramakla bul
+        p = pyaudio.PyAudio()
+        default_index = None
+        device_count = p.get_device_count()
+        output_devices = []
+
+        for i in range(device_count):
+            try:
+                info = p.get_device_info_by_index(i)
+                if info.get("maxOutputChannels", 0) > 0:
+                    output_devices.append(i)
+                    # Varsayılan cihaz mı kontrol et
+                    if info.get("index") == p.get_default_output_device():
+                        default_index = i
+            except Exception:
+                pass
+
+        p.terminate()
+
+        # Eğer tek bir cihaz varsa onu seç
+        if len(output_devices) == 1:
+            idx = output_devices[0]
+            save_output_device(idx)
+        elif len(output_devices) > 1 and default_index is not None:
+            # Varsayılan cihaz varsa onu seç
+            save_output_device(default_index)
+        elif len(output_devices) > 1:
+            # Varsayılan yoksa ilk cihazı seç
+            save_output_device(output_devices[0])
 
     def init_ui(self):
         central_widget = QWidget()
@@ -191,7 +210,7 @@ class RadyoPlayer(QMainWindow):
         self.su_an_calan_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         main_layout.addWidget(self.su_an_calan_label)
         saved_index = get_saved_output_device()
-        self.vumetre = VUMeterWidget(device_index=saved_index)
+        self.vumetre = VUMeterWidget(device_index=saved_index, vlc_player=self.player)
         main_layout.addWidget(self.vumetre)
         self.istasyon_listesi = QListWidget()
         list_font = self.istasyon_listesi.font()
@@ -235,13 +254,13 @@ class RadyoPlayer(QMainWindow):
     def toggle_play_stop(self):
         if self.player.is_playing():
             self.player.stop()
+            self.vumetre.playing = False
+            self.vumetre.update_levels(0.0, 0.0)
             self.su_an_calan_label.setText("Durduruldu")
             self.play_stop_button.setIcon(QIcon("icons/play-green.png"))
             self.play_stop_button.setToolTip("Oynat")
         else:
             self.play_selected_station()
-            self.play_stop_button.setIcon(QIcon("icons/stop-green.png"))
-            self.play_stop_button.setToolTip("Durdur")
 
     def play_selected_station(self):
         current_item = self.istasyon_listesi.currentItem()
@@ -255,14 +274,17 @@ class RadyoPlayer(QMainWindow):
         media = self.vlc_instance.media_new(url)
         self.player.set_media(media)
         self.player.play()
+        self.vumetre.playing = True
         self.su_an_calan_label.setText(f"Şu An Çalıyor: {isim}")
         self.play_stop_button.setIcon(QIcon("icons/stop-green.png"))
         self.play_stop_button.setToolTip("Durdur")
         
     def stop_station(self):
         self.player.stop()
+        self.vumetre.playing = False
+        self.vumetre.update_levels(0.0, 0.0)
         self.su_an_calan_label.setText("Durduruldu")
-        self.play_stop_button.setIcon(QIcon("icons/stop-green.png"))
+        self.play_stop_button.setIcon(QIcon("icons/play-green.png"))
         self.play_stop_button.setToolTip("Oynat")
     
     def load_stations(self):
@@ -280,7 +302,49 @@ class RadyoPlayer(QMainWindow):
                 self.istasyon_listesi.addItem(item)
         except Exception as e:
             QMessageBox.critical(self, "Veritabanı Hatası", f"İstasyonlar yüklenemedi: {e}")
-    
+
+    def update_tray_menu(self):
+        """Tray menüsünü veritabandaki istasyonlarla günceller."""
+        self.tray_menu.clear()
+
+        try:
+            conn = sqlite3.connect('playlist.db')
+            cursor = conn.cursor()
+            cursor.execute("SELECT isim, url FROM istasyonlar ORDER BY isim")
+            stations = cursor.fetchall()
+            conn.close()
+        except Exception:
+            stations = []
+
+        for isim, url in stations:
+            action = QAction(isim, self)
+            action.triggered.connect(
+                lambda checked=False, u=url, n=isim: self.play_tray_station(u, n)
+            )
+            self.tray_menu.addAction(action)
+
+        if stations:
+            self.tray_menu.addSeparator()
+
+        show_action = QAction("Göster", self)
+        quit_action = QAction("Çıkış", self)
+        self.tray_menu.addAction(show_action)
+        self.tray_menu.addAction(quit_action)
+
+        show_action.triggered.connect(self.showNormal)
+        quit_action.triggered.connect(QApplication.quit)
+
+    def play_tray_station(self, url, isim):
+        """Tray menüsünden seçilen istasyonu oynatır."""
+        self.su_an_calan_label.setText(f"Bağlanılıyor: {isim}...")
+        media = self.vlc_instance.media_new(url)
+        self.player.set_media(media)
+        self.player.play()
+        self.vumetre.playing = True
+        self.su_an_calan_label.setText(f"Şu An Çalıyor: {isim}")
+        self.play_stop_button.setIcon(QIcon("icons/stop-green.png"))
+        self.play_stop_button.setToolTip("Durdur")
+
     def show_context_menu(self, position):
         item = self.istasyon_listesi.itemAt(position)
         if not item: return
