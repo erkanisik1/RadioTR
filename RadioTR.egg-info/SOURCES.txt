@@ -1,0 +1,8 @@
+LICENSE
+README.md
+setup.py
+RadioTR.egg-info/PKG-INFO
+RadioTR.egg-info/SOURCES.txt
+RadioTR.egg-info/dependency_links.txt
+RadioTR.egg-info/requires.txt
+RadioTR.egg-info/top_level.txt

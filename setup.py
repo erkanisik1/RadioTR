@@ -10,13 +10,7 @@ setup(
         "python-vlc>=3.0.0",
         "numpy>=1.20",
     ],
-    entry_points={
-        "console_scripts": [
-            "radiotr=player_v3:main",
-        ],
-    },
     author="Erkan Işık",
-    author_email="erkanisik1@example.com",
+    author_email="erkanisik@yahoo.com",
     url="https://github.com/erkanisik1/RadioTR",
-    scripts=["player-v3.py"],
 )

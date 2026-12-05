@@ -2,9 +2,14 @@
 # -*- coding: utf-8 -*-
 # RadioTR - İnternet Radyo Oynatıcısı
 # Geliştirici: Erkan Işık
-# GitHub:
+# GitHub:https://github.com/erkanisik1/RadioTR
 
 import sys
+import os
+
+# Add the directory of this script to the path so vumetre.py can be found
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
 import sqlite3
 import vlc
 import os
